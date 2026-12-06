@@ -127,14 +127,14 @@ pub struct Plan {
 /// `Street`, `Avenue` or `Lane`. For example, `12 Elm Road`.
 ///
 /// TODO: write the pattern. The regex docs show you how.
-pub const ADDRESS_PATTERN: &str = "TODO";
+pub const ADDRESS_PATTERN: &str = r"\b\d+ \p{Lu}\p{L}* (?:Road|Street|Avenue|Lane)\b";
 
 /// Turn a pattern into a `Regex`.
 ///
 /// `Regex::new` gives back a `Result`, because the pattern might be broken.
 /// Our functions use `String` errors, so the error needs to become a `String`.
 pub fn compile_pattern(pattern: &str) -> Result<Regex, String> {
-    todo!("compile {pattern:?}")
+    Regex::new(pattern).map_err(|error| error.to_string())
 }
 
 /// Find an address in the text of a letter, using `ADDRESS_PATTERN`.
@@ -144,7 +144,11 @@ pub fn compile_pattern(pattern: &str) -> Result<Regex, String> {
 ///   `Err("no address found in the letter")`.
 /// - Otherwise, return `Ok` with the address, like `"12 Elm Road"`.
 pub fn address_from_letter(letter: &str) -> Result<String, String> {
-    todo!("find an address in a letter of {} characters", letter.len())
+    let regex = compile_pattern(ADDRESS_PATTERN)?;
+    regex
+        .find(letter)
+        .map(|found| found.as_str().to_string())
+        .ok_or("no address found in the letter".to_string())
 }
 
 /// Find a child's address.
@@ -152,23 +156,46 @@ pub fn address_from_letter(letter: &str) -> Result<String, String> {
 /// - First, look in the reference book. The name **and** town must match.
 /// - If they're not in the book, look in their letter instead.
 pub fn find_any_address(book: &[AddressEntry], child: &Child) -> Result<String, String> {
-    todo!(
-        "find {} from {} in a book of {} addresses, or in their letter",
-        child.name,
-        child.town,
-        book.len()
-    )
+    match book
+        .iter()
+        .find(|entry| entry.name == child.name && entry.town == child.town)
+    {
+        Some(entry) => Ok(entry.address.clone()),
+        None => address_from_letter(&child.letter),
+    }
+}
+
+// Declarative version
+pub fn find_any_address_v2(book: &[AddressEntry], child: &Child) -> Result<String, String> {
+    book.iter()
+        .find(|entry| entry.name == child.name && entry.town == child.town)
+        .map_or_else(
+            || address_from_letter(&child.letter),
+            |entry| Ok(entry.address.clone()),
+        )
+}
+
+// Imperative version
+pub fn find_any_address_v3(book: &[AddressEntry], child: &Child) -> Result<String, String> {
+    if let Some(entry) = book
+        .iter()
+        .find(|entry| entry.name == child.name && entry.town == child.town)
+    {
+        Ok(entry.address.clone())
+    } else {
+        address_from_letter(&child.letter)
+    }
 }
 
 /// Plan the delivery of one present. If there's no address anywhere,
 /// return the error from `find_any_address`.
 pub fn plan_delivery(present: &Present, book: &[AddressEntry]) -> Result<Delivery, String> {
-    todo!(
-        "plan {:?} for {} using {} addresses",
-        present.gift,
-        present.child.name,
-        book.len()
-    )
+    let address = find_any_address(book, &present.child)?;
+    Ok(Delivery {
+        child: present.child.name.clone(),
+        gift: present.gift.kind.clone(),
+        address,
+    })
 }
 
 /// Plan every present. Every child ends up in exactly one list:
@@ -178,14 +205,27 @@ pub fn plan_delivery(present: &Present, book: &[AddressEntry]) -> Result<Deliver
 ///
 /// Keep both lists in the same order as the presents.
 pub fn plan_everyone(presents: &[Present], book: &[AddressEntry]) -> Plan {
-    todo!(
-        "plan {} presents using {} addresses",
-        presents.len(),
-        book.len()
-    )
+    let mut deliveries: Vec<Delivery> = Vec::new();
+    let mut needs_checking: Vec<NeedsChecking> = Vec::new();
+
+    for present in presents {
+        let plan = plan_delivery(present, book);
+        match plan {
+            Ok(delivery) => deliveries.push(delivery),
+            Err(e) => needs_checking.push(NeedsChecking {
+                child: present.child.name.to_string(),
+                reason: e.to_string(),
+            }),
+        }
+    }
+
+    Plan {
+        deliveries,
+        needs_checking,
+    }
 }
 
 /// Save the plan as JSON, for the manifest.
 pub fn plan_json(plan: &Plan) -> String {
-    todo!("save {plan:?} as JSON")
+    serde_json::to_string(plan).unwrap()
 }
