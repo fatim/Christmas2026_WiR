@@ -140,35 +140,38 @@ pub type ChimneyRecord = HashMap<String, Option<u32>>;
 /// Read the rows the same way as on Day 5. Each row is a `Result`, and
 /// you know `?` now.
 pub fn load_address_book(data: &str) -> Result<AddressBook, csv::Error> {
-    todo!("load the address book from {} bytes of CSV", data.len())
+    csv::Reader::from_reader(data.as_bytes())
+        .deserialize::<AddressEntry>()
+        .map(|entry| entry.map(|e| ((e.name, e.town), e.address)))
+        .collect()
 }
 
 /// Read the chimney record into a `HashMap`, keyed by address.
 pub fn load_chimneys(data: &str) -> Result<ChimneyRecord, csv::Error> {
-    todo!("load the chimney record from {} bytes of CSV", data.len())
+    csv::Reader::from_reader(data.as_bytes())
+        .deserialize::<ChimneyEntry>()
+        .map(|entry| entry.map(|e| (e.address, e.chimney_width_cm)))
+        .collect()
 }
 
 /// Look up a child's address in the book.
 pub fn find_address(book: &AddressBook, name: &str, town: &str) -> Option<String> {
-    todo!(
-        "find {name} from {town} in a book of {} addresses",
-        book.len()
-    )
+    book.get(&(name.to_owned(), town.to_owned())).cloned()
 }
 
 /// How wide is the chimney at this address? `None` if there's no chimney,
 /// or if the address isn't in the record at all.
 pub fn chimney_width(chimneys: &ChimneyRecord, address: &str) -> Option<u32> {
-    todo!(
-        "look up {address} in a record of {} chimneys",
-        chimneys.len()
-    )
+    chimneys.get(address).cloned().flatten()
 }
 
 /// Can this present go down the chimney? The same as Day 5: down the
 /// chimney if there is one and the present fits, otherwise the front door.
 pub fn route(present: &Present, chimney_width: Option<u32>) -> Route {
-    todo!("route {present:?} with a chimney of {chimney_width:?}")
+    match chimney_width {
+        Some(width) if present.width() <= width => Route::Chimney,
+        _ => Route::FrontDoor,
+    }
 }
 
 /// Plan the delivery of one present, or `None` if the child isn't in the
@@ -178,18 +181,25 @@ pub fn plan_delivery(
     book: &AddressBook,
     chimneys: &ChimneyRecord,
 ) -> Option<Delivery> {
-    todo!(
-        "plan {:?} for {} using {} addresses and {} chimneys",
-        present.gift,
-        present.child.name,
-        book.len(),
-        chimneys.len()
-    )
+    let address = find_address(book, &present.child.name, &present.child.town)?;
+    let chimney_width = chimney_width(chimneys, &address);
+
+    Some(Delivery {
+        child: present.child.name.clone(),
+        town: present.child.town.clone(),
+        gift: present.gift.kind.clone(),
+        address,
+        route: route(present, chimney_width),
+    })
 }
 
 /// How many presents are going to each town?
 pub fn count_by_town(presents: &[Present]) -> BTreeMap<String, usize> {
-    todo!("count {} presents by town", presents.len())
+    let mut counts = BTreeMap::new();
+    for present in presents {
+        *counts.entry(present.child.town.clone()).or_insert(0) += 1;
+    }
+    counts
 }
 
 /// For each town: how many presents go down the chimney, how many go
@@ -200,15 +210,24 @@ pub fn town_report(
     book: &AddressBook,
     chimneys: &ChimneyRecord,
 ) -> BTreeMap<String, TownCount> {
-    todo!(
-        "report on {} presents using {} addresses and {} chimneys",
-        presents.len(),
-        book.len(),
-        chimneys.len()
-    )
+    let mut report = BTreeMap::new();
+    for present in presents {
+        let town_count = report
+            .entry(present.child.town.clone())
+            .or_insert(TownCount::default());
+
+        match plan_delivery(present, book, chimneys) {
+            Some(delivery) => match delivery.route {
+                Route::Chimney => town_count.chimneys += 1,
+                Route::FrontDoor => town_count.front_doors += 1,
+            },
+            None => town_count.needs_checking += 1,
+        }
+    }
+    report
 }
 
 /// Save the report as JSON.
 pub fn report_json(report: &BTreeMap<String, TownCount>) -> String {
-    todo!("save {report:?} as JSON")
+    serde_json::to_string(&report).unwrap()
 }
