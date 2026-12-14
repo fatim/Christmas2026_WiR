@@ -81,12 +81,12 @@ impl Wrappable for Book {
 
 /// How heavy are all these gifts together?
 pub fn total_weight<T: Wrappable>(gifts: &[T]) -> u32 {
-    todo!("weigh {} gifts", gifts.len())
+    gifts.iter().map(|x| x.weight_kg()).sum()
 }
 
 /// The heaviest gift, or `None` if there aren't any.
 pub fn heaviest<T: Wrappable>(gifts: &[T]) -> Option<&T> {
-    todo!("find the heaviest of {} gifts", gifts.len())
+    gifts.iter().max_by_key(|gift| gift.weight_kg())
 }
 
 /// The name of every gift.
@@ -94,7 +94,7 @@ pub fn heaviest<T: Wrappable>(gifts: &[T]) -> Option<&T> {
 /// `&[impl Wrappable]` is a shorter way of writing the same thing as
 /// `total_weight`'s `<T: Wrappable>` and `&[T]`.
 pub fn names(gifts: &[impl Wrappable]) -> Vec<String> {
-    todo!("name {} gifts", gifts.len())
+    gifts.iter().map(|x| x.name()).collect()
 }
 
 /// A sack that holds one kind of gift: a `Sack<Book>` only holds books.
@@ -123,7 +123,7 @@ impl<T> Sack<T> {
 impl<T: Wrappable> Sack<T> {
     /// How heavy is the sack?
     pub fn weight(&self) -> u32 {
-        todo!("weigh {}", self.label)
+        self.gifts.iter().map(|x| x.weight_kg()).sum()
     }
 }
 
@@ -145,7 +145,11 @@ pub struct SignOff<'a> {
 /// There's one `&str` in and one `&str` out, so Rust knows the answer is
 /// borrowed from `letter`, and you don't need to write a lifetime.
 pub fn sign_off_line(letter: &str) -> Option<&str> {
-    todo!("find the last line of {letter:?}")
+    letter
+        .lines()
+        .rev()
+        .find(|line| !line.trim().is_empty())
+        .map(str::trim)
 }
 
 /// The child's name and town, from the sign-off at the end of the letter.
@@ -155,10 +159,27 @@ pub fn sign_off_line(letter: &str) -> Option<&str> {
 /// - `None` if there's no sign-off, no ` from `, or the name or town is
 ///   empty.
 pub fn sign_off<'a>(letter: &'a str) -> Option<SignOff<'a>> {
-    todo!("find the name and town in {letter:?}")
+    let sign_off_line = sign_off_line(letter)?;
+
+    let step1 = match sign_off_line.rsplit_once("Love,") {
+        None => sign_off_line,
+        Some((_, b)) => b.trim(),
+    };
+
+    match step1.rsplit_once(" from ") {
+        Some((name, town)) => Some(SignOff {
+            name: name.trim(),
+            town: town.trim(),
+        }),
+        None => None,
+    }
 }
 
 /// The town from the letter, or `unknown` if there isn't one.
 pub fn town_or<'a>(letter: &'a str, unknown: &'a str) -> &'a str {
-    todo!("find the town in {letter:?}, or give back {unknown:?}")
+    if let Some(sign_off_line) = sign_off(letter) {
+        sign_off_line.town
+    } else {
+        unknown
+    }
 }
